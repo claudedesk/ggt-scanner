@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">GG&amp;T Scanner</string>
+    <string name="title_activity_main">GG&amp;T Scanner</string>
+    <string name="package_name">com.ggt.scanner</string>
+    <string name="custom_url_scheme">com.ggt.scanner</string>
+</resources>
