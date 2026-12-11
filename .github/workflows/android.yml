@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android APK and Windows installer
 on:
   push:
     branches: [main]
@@ -32,3 +32,24 @@ jobs:
           tag_name: v1.0.${{ github.run_number }}
           name: GG&T Scanner 1.0.${{ github.run_number }}
           files: GGT-Scanner-*.apk
+  windows:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install NSIS
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Assemble the Windows app
+        run: |
+          curl -sSL -o electron.zip https://github.com/electron/electron/releases/download/v33.2.1/electron-v33.2.1-win32-x64.zip
+          mkdir win && unzip -q electron.zip -d win && rm -f win/resources/default_app.asar
+          mv win/electron.exe "win/GGT Scanner.exe"
+          mkdir -p win/resources/app && cp desktop/main.js desktop/preload.js desktop/package.json win/resources/app/
+          cp -r www win/resources/app/www && cp desktop/ggt.ico win/
+      - name: Build the installer
+        run: cp desktop/ggt.nsi . && makensis -V2 -DVERSION=1.0.${{ github.run_number }} ggt.nsi
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: GG&T Scanner 1.0.${{ github.run_number }}
+          files: GGT-Scanner-Setup-*.exe
