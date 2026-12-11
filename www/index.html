@@ -123,7 +123,7 @@ button{cursor:pointer}
           <p id="fallMsg">Live camera is not available here, so each photo is taken with your phone's camera. Open the standalone version for hands-free capture.</p>
           <div class="tools" style="justify-content:center">
             <label class="btn pri" style="background:var(--gilt);color:#2a0a11;border-color:var(--gilt)">Take a photo<input id="camIn" type="file" accept="image/*" capture="environment" class="hide"></label>
-            <label class="btn dark">Add from photos<input id="fileIn" type="file" accept="image/*" multiple class="hide"></label>
+            <label class="btn dark">Add photos or PDF<input id="fileIn" type="file" accept="image/*,application/pdf,.pdf" multiple class="hide"></label>
           </div>
         </div>
       </div>
@@ -142,7 +142,7 @@ button{cursor:pointer}
       <label class="opt"><span>Remove fingers at the edges<small>Hold pages at the outer margins</small></span><input type="checkbox" class="sw" id="fing" checked></label>
       <label class="opt"><span>Searchable text (OCR)<small>Reads the words on each page for PDF search and Word</small></span><input type="checkbox" class="sw" id="ocrOn" checked></label>
       <p style="margin:0;font-size:13px;color:#e2cfd2">Foot pedal or Bluetooth remote: Space, Enter, Page Down, arrow keys and Volume Up all take a picture.</p>
-      <label class="btn dark" id="addLbl">Add photos from device<input id="fileIn2" type="file" accept="image/*" multiple class="hide"></label>
+      <label class="btn dark" id="addLbl">Add photos or PDF from device<input id="fileIn2" type="file" accept="image/*,application/pdf,.pdf" multiple class="hide"></label>
     </div>
   </div>
 </section>
@@ -157,6 +157,9 @@ button{cursor:pointer}
         <label>Page size <select id="psize" class="btn"><option value="fit">Book size (6 × 9 in) or fit to photo</option><option value="a4">A4</option><option value="letter">US Letter</option></select></label>
         <label>Quality <select id="qual" class="btn"><option value="small">Small file</option><option value="std">Standard</option><option value="high">High detail</option></select></label>
         <label>PDF password <input id="pw" type="password" autocomplete="new-password" placeholder="Optional" class="btn" style="width:170px"></label>
+        <span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;flex-basis:100%"><label style="display:flex;gap:8px;align-items:center">Watermark <input type="checkbox" class="sw" id="wmOn" aria-label="Add a watermark"></label><input id="wmT" class="btn" placeholder="Watermark text, e.g. your name" maxlength="40" aria-label="Watermark text" style="width:min(260px,100%)" disabled><small style="color:var(--mute)">On PDF, print and page images. Turn off to remove it.</small></span>
+        <span style="flex-basis:100%;font-weight:600;margin-top:6px" id="trHead" class="hide">Translate the book (Claude)</span>
+        <span id="trRow" class="hide" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-basis:100%"><select id="trLang" class="btn" aria-label="Translate into"><option>English</option><option>Hindi</option><option>Tamil</option><option>Telugu</option><option>Malayalam</option><option>Kannada</option><option>Marathi</option><option>Bengali</option><option>Gujarati</option><option>Punjabi</option><option>Urdu</option><option>Arabic</option><option>Spanish</option><option>French</option><option>German</option><option>Portuguese</option><option>Italian</option><option>Dutch</option><option>Russian</option><option>Chinese (Simplified)</option><option>Japanese</option><option>Korean</option><option>Indonesian</option><option>Malay</option><option>Filipino</option><option>Thai</option><option>Vietnamese</option><option>Turkish</option><option>Swahili</option></select><select id="trFmt" class="btn" aria-label="Translated file type"><option value="docx">Word file</option><option value="epub">EPUB e-book</option><option value="pdf">PDF book</option></select><button class="btn" id="trGo">Translate</button></span>
         <span style="flex-basis:100%;font-weight:600;margin-top:6px">E-reader and other formats</span>
         <button class="btn" id="epubT">EPUB, typeset book</button><button class="btn" id="epubI">EPUB, page images</button><button class="btn" id="cbz">Comic book (CBZ)</button><button class="btn" id="htmlX">Web page (HTML)</button><button class="btn" id="rtf">Rich text (RTF)</button>
         <button class="btn" id="zipImg">Page images (ZIP)</button><button class="btn" id="txt">Plain text (.txt)</button><button class="btn hide" id="share">Send PDF to Drive, Dropbox…</button><button class="btn hide" id="handAll">Read handwriting on all pages (Claude)</button>
@@ -339,7 +342,11 @@ async function renderCanvas(m){
   clean(c,m.filter);
   const r=((m.rot%4)+4)%4;if(r){const n=r%2?mk(c.height,c.width):mk(c.width,c.height),x=n.getContext('2d');x.translate(n.width/2,n.height/2);x.rotate(r*Math.PI/2);x.drawImage(c,-c.width/2,-c.height/2);c=n}
   if(m.sig&&m.sig.blob){const b=await createImageBitmap(m.sig.blob),dw=m.sig.w*c.width,dh=dw*b.height/b.width;c.getContext('2d').drawImage(b,m.sig.x*c.width,m.sig.y*c.height,dw,dh)}
+  if(m.wm)stamp(c,m.wm);
   return c;
+}
+function stamp(c,t){const x=c.getContext('2d'),W=c.width,H=c.height,d=Math.hypot(W,H);let fs=d/10;x.font=`700 ${fs}px Georgia, serif`;const tw=x.measureText(t).width;if(tw>d*.8){fs*=d*.8/tw;x.font=`700 ${fs}px Georgia, serif`}
+  x.save();x.translate(W/2,H/2);x.rotate(-Math.atan2(H,W));x.globalAlpha=.16;x.fillStyle='#6b1f2e';x.textAlign='center';x.textBaseline='middle';x.fillText(t,0,0);x.restore()
 }
 async function render(m){const c=await renderCanvas(m);return{blob:await enc(c,m.q||.85),w:c.width,h:c.height}}
 async function figures(m){
@@ -362,7 +369,7 @@ async function figures(m){
 async function handle(m){
   if(m.op==='ingest'){
     const s=Math.min(1,2400/Math.max(m.bmp.width,m.bmp.height)),c=mk(Math.round(m.bmp.width*s),Math.round(m.bmp.height*s));c.getContext('2d').drawImage(m.bmp,0,0,c.width,c.height);m.bmp.close&&m.bmp.close();
-    const src=await enc(c,.9),corners=detect(c),thumbs=[];
+    const src=await enc(c,.9),corners=m.whole?[[0,0],[1,0],[1,1],[0,1]]:detect(c),thumbs=[];
     for(const half of m.halves)thumbs.push((await render({img:c,corners,half,rot:0,filter:m.filter,flat:m.flat,fingers:m.fingers,max:420,q:.75})).blob);
     return{src,corners,thumbs};
   }
@@ -401,6 +408,7 @@ const saveMeta=(k,v)=>tx('meta',s=>s.put(v,k));
 let pages=[];const thumbs=new Map();let uid=Date.now();
 const opts={style:'book',auto:true,split:false,speed:5,filter:'clean',flat:true,fingers:true,ocr:true,timer:0,size:'fit',qual:'std',mode:'book'};let sigs=[],idWait=null,qrSeen=[];
 const QUAL={small:[1200,.7],std:[1800,.82],high:[2600,.9]};let retake=null;
+const wmText=()=>opts.wmOn&&(opts.wm||'').trim()?(opts.wm||'').trim():'';
 const job=(p,x)=>{const j={op:'render',src:p.src,corners:p.corners,half:p.half,rot:p.rot,filter:p.filter,flat:p.flat!==false,fingers:p.fingers!==false,sig:p.sig||null,...x};if(j.nosig)j.sig=null;return j};
 function renum(){pages.forEach((p,i)=>p.order=i)}
 /* ---------- shelf ---------- */
@@ -434,7 +442,26 @@ async function ingest(bmp){
   }catch(e){pages=pages.filter(p=>!made.includes(p));renum();toast('A page could not be processed. Try again.')}
   drawShelf();
 }
-async function addFiles(list){for(const f of list){try{await ingest(await createImageBitmap(f))}catch(e){toast('That file is not an image this browser can read.')}}}
+let bookReady=Promise.resolve();
+async function addFiles(list){await bookReady;for(const f of list){if(f.type==='application/pdf'||/\.pdf$/i.test(f.name||'')){await importPdf(f);continue}try{await ingest(await createImageBitmap(f))}catch(e){toast('That file is not an image this browser can read.')}}}
+let pdfJsP=null;
+function loadPdfJs(){if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);if(!pdfJsP){const local=location.protocol!=='file:',base=local?new URL('lib/',location.href).href:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  pdfJsP=loadScript(base+'pdf.min.js').then(()=>{pdfjsLib.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.js';return pdfjsLib});pdfJsP.catch(()=>{pdfJsP=null})}return pdfJsP}
+async function importPdf(f){
+  let lib;try{lib=await loadPdfJs()}catch(e){toast('The PDF reader could not load here.');return}
+  let doc;try{doc=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise}catch(e){toast(e&&e.name==='PasswordException'?'That PDF is password-protected. Remove the password first.':'That PDF could not be opened.');return}
+  const n=doc.numPages;let added=0;
+  for(let i=1;i<=n;i++){say(`Importing ${f.name||'PDF'}: page ${i} of ${n}…`);if(!live)toast(`Importing page ${i} of ${n}…`);
+    try{const pg=await doc.getPage(i),v0=pg.getViewport({scale:1}),sc=Math.min(3,2200/Math.max(v0.width,v0.height)),v=pg.getViewport({scale:sc}),c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);
+      const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:x,viewport:v}).promise;
+      await ingestWhole(await createImageBitmap(c));added++;c.width=c.height=0}catch(e){}}
+  try{doc.destroy()}catch(e){}
+  toast(added?`Added ${added} page${added>1?'s':''} from ${f.name||'the PDF'}.`:'No pages could be read from that PDF.');
+}
+async function ingestWhole(bmp){
+  const p={id:++uid,book:curBook,grp:++uid,half:-1,rot:0,filter:'photo',flat:false,fingers:false,pending:true,whole:true};pages.push(p);renum();drawShelf();
+  try{const r=await proc({op:'ingest',bmp,halves:[-1],filter:'photo',flat:false,fingers:false,whole:true},[bmp]);p.src=r.src;p.corners=r.corners;delete p.pending;setThumb(p.id,r.thumbs[0]);savePage(p)}
+  catch(e){pages=pages.filter(q=>q!==p);renum()}drawShelf()}
 ['camIn','fileIn','fileIn2'].forEach(id=>$(id).addEventListener('change',e=>{addFiles([...e.target.files]);e.target.value=''}));
 /* ---------- live camera + hands-free capture ---------- */
 const video=$('video'),stat=$('status'),meter=$('meter');let live=false;
@@ -538,6 +565,8 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeEd();$('nbOv')
 /* ---------- extra tools ---------- */
 $('q').oninput=()=>drawShelf();
 $('style').onchange=e=>{opts.style=e.target.value;optSave()};
+$('wmOn').onchange=e=>{opts.wmOn=e.target.checked;$('wmT').disabled=!opts.wmOn;if(opts.wmOn&&!$('wmT').value.trim()){$('wmT').focus()}optSave();toast(opts.wmOn?'Watermark on.':'Watermark off. New files will have no watermark.')};
+$('wmT').oninput=e=>{opts.wm=e.target.value;optSave()};
 $('psize').onchange=e=>{opts.size=e.target.value;optSave()};
 $('qual').onchange=e=>{opts.qual=e.target.value;optSave()};
 $('retakeX').onclick=()=>{retake=null;$('retakeNote').classList.add('hide')};
@@ -615,6 +644,28 @@ async function handRead(p){
   const {text}=await sampler('This image is one scanned page. Transcribe ALL of its text exactly as written, including handwriting, in reading order. Separate paragraphs with a blank line. Do not describe the image, add notes or fix spelling. If a word is unreadable write [?]. Reply with only the transcription.',{images:[r.blob]});
   const paras=text.split(/\n\s*\n/).map(t=>t.replace(/\s+/g,' ').trim()).filter(Boolean);p.ocr={words:[],paras,hand:true};savePage(p);return p.ocr;
 }
+let trSampler=null;
+try{if(typeof claude!=='undefined'&&claude.use)claude.use('sample').then(s=>{if(!s)return;trSampler=s;$('trHead').classList.remove('hide');$('trRow').classList.remove('hide')}).catch(()=>{})}catch(e){}
+const trCache=new Map();
+async function trBatch(texts,lang){const need=texts.filter(t=>!trCache.has(lang+'\u0000'+t));
+  for(let i=0;i<need.length;){let j=i,len=0;while(j<need.length&&(j===i||len+need[j].length<3500)){len+=need[j].length;j++}const part=need.slice(i,j);
+    const {text}=await trSampler(`Translate each string in this JSON array into ${lang}. Keep the meaning, tone and names; do not add notes. Reply with ONLY a JSON array of the same length, in the same order.\n\n`+JSON.stringify(part));
+    let arr=null;try{arr=JSON.parse(text.slice(text.indexOf('['),text.lastIndexOf(']')+1))}catch(e){}
+    if(!Array.isArray(arr)||arr.length!==part.length){if(part.length>1){for(const t of part){const r=await trSampler(`Translate into ${lang}. Reply with only the translation.\n\n${t}`);trCache.set(lang+'\u0000'+t,r.text.trim())}}else trCache.set(lang+'\u0000'+part[0],text.trim())}
+    else part.forEach((t,k)=>trCache.set(lang+'\u0000'+t,String(arr[k]).trim()));i=j}
+  return texts.map(t=>trCache.get(lang+'\u0000'+t)||t)}
+async function translateBook(bk,lang){const texts=[bk.title];bk.chapters.forEach(c=>{if(c.label)texts.push(c.label);if(c.title)texts.push(c.title);c.items.forEach(it=>{if(it.t==='p')texts.push(it.text)})});
+  const uniq=[...new Set(texts.filter(Boolean))],out=[];for(let i=0;i<uniq.length;i+=40){$('barMsg').textContent=`Claude is translating… ${Math.min(100,Math.round(i/uniq.length*100))}%`;out.push(...await trBatch(uniq.slice(i,i+40),lang))}
+  const m=new Map(uniq.map((t,i)=>[t,out[i]])),T=t=>t?m.get(t)||t:t;
+  return{...bk,title:T(bk.title),chapters:bk.chapters.map(c=>({...c,label:T(c.label),title:T(c.title),items:c.items.map(it=>it.t==='p'?{...it,text:T(it.text)}:it)}))}}
+$('trGo').onclick=async()=>{const list=pages.filter(p=>!p.pending);if(!list.length||exporting||!trSampler)return;const lang=$('trLang').value,fmt=$('trFmt').value;exporting=true;drawShelf();
+  try{const bk=await translateBook(await buildBook(list),lang),name=`${bookName()} (${lang})`;
+    if(!bk.chapters.some(c=>c.items.some(it=>it.t==='p'))){toast('There is no readable text to translate.');exporting=false;drawShelf();return}
+    if(fmt==='pdf'){const all=JSON.stringify(bk);if(/[^\u0000-\u024f\u2010-\u2027\u20ac]/.test(all)){toast(`PDF books can't show ${lang} letters yet. Use the Word file or EPUB.`);exporting=false;drawShelf();return}await deliver(name+'.pdf',await typesetPdf(bk,$('pw').value||''))}
+    else if(fmt==='epub'){const cv=await makeCover(bk.title,bk.author);await deliver(name+'.epub',epubBook(bk,cv))}
+    else{const cv=await makeCover(bk.title,bk.author,800,1200);await deliver(name+'.docx',docxBook(bk,cv))}}
+  catch(e){toast(e&&e.code==='declined'?'Save cancelled.':e&&e.code?sampleMsg(e).replace('Handwriting reading','Translation'):'Translation failed. Try again.')}
+  exporting=false;drawShelf()};
 const sampleMsg=e=>({not_granted:'Claude was not allowed for this page.',rate_limited:'Claude is busy or your usage limit is reached. Try again later.',refused:'Claude could not read this page.'}[e&&e.code]||'Handwriting reading failed. Try again.');
 $('edHand').onclick=async()=>{const b=$('edHand'),p=cur();b.disabled=true;b.textContent='Claude is reading…';try{const o=await handRead(p);if(cur()===p){$('edText').textContent=o.paras.join('\n\n');$('edText').classList.remove('hide')}}catch(e){toast(sampleMsg(e))}b.disabled=false;b.textContent='Read handwriting with Claude'};
 $('handAll').onclick=async()=>{const list=pages.filter(p=>!p.pending);if(!list.length||exporting||!sampler)return;exporting=true;drawShelf();
@@ -716,6 +767,9 @@ async function typesetPdf(book,password){
       doc.setFontSize(fs);for(;k<starts.length&&yy<H-mb;k++){const s=starts[k];doc.setFont('times','normal');const num=String(s.page),nw=doc.getTextWidth(num),label=doc.splitTextToSize(s.t,tw-nw-30)[0];doc.text(label,mi,yy);doc.text(num,W-mo,yy,{align:'right'});
         const lw=doc.getTextWidth(label);doc.setTextColor(140);let dx=mi+lw+6;while(dx<W-mo-nw-8){doc.text('.',dx,yy);dx+=5}doc.setTextColor(0);doc.link(mi,yy-fs,tw,fs*1.3,{pageNumber:s.doc});yy+=lead*1.25}}}
   try{starts.forEach(s=>doc.outline.add(null,s.t,{pageNumber:s.doc}))}catch(e){}
+  const wm=wmText();if(wm){const ang=Math.atan2(H,W),deg=ang*180/Math.PI,d=Math.hypot(W,H);doc.setFont('times','bold');let wfs=d/11;doc.setFontSize(wfs);let ww=doc.getTextWidth(wm);if(ww>d*.75){wfs*=d*.75/ww;doc.setFontSize(wfs);ww=doc.getTextWidth(wm)}
+    for(let n=2;n<=doc.getNumberOfPages();n++){doc.setPage(n);doc.saveGraphicsState();try{doc.setGState(new doc.GState({opacity:.13}))}catch(e){}doc.setTextColor(107,31,46);
+      doc.text(wm,W/2-Math.cos(ang)*ww/2,H/2+Math.sin(ang)*ww/2,{angle:deg});doc.restoreGraphicsState()}doc.setTextColor(0)}
   return doc.output('blob');
 }
 function epubBook(book,cover){
@@ -774,7 +828,7 @@ $('prGo').onclick=async()=>{
   $('prOv').classList.remove('on');if(!list.length||exporting)return;exporting=true;drawShelf();
   try{let blob;
     if(lay==='book'){blob=await typesetPdf(await buildBook(list),'')}
-    else{const imgs=[];for(let i=0;i<list.length;i++){$('barMsg').textContent=`Preparing page ${i+1} of ${list.length}…`;const r=await proc(job(list[i],{max:2400,q:.9}));imgs.push({w:r.w,h:r.h,bytes:new Uint8Array(await r.blob.arrayBuffer())})}const keep=opts.size;if(keep==='fit')opts.size='a4';blob=await pdf(imgs,'');opts.size=keep}
+    else{const imgs=[];for(let i=0;i<list.length;i++){$('barMsg').textContent=`Preparing page ${i+1} of ${list.length}…`;const r=await proc(job(list[i],{max:2400,q:.9,wm:wmText()}));imgs.push({w:r.w,h:r.h,bytes:new Uint8Array(await r.blob.arrayBuffer())})}const keep=opts.size;if(keep==='fit')opts.size='a4';blob=await pdf(imgs,'');opts.size=keep}
     if(window.ggt&&window.ggt.printPdf){await window.ggt.printPdf(new Uint8Array(await blob.arrayBuffer()));toast('Print preview opened.')}
     else if(!inFrame){const u=URL.createObjectURL(blob),f=document.createElement('iframe');f.style.cssText='position:fixed;width:0;height:0;border:0;right:0;bottom:0';f.src=u;document.body.append(f);
       f.onload=()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){window.open(u,'_blank')}setTimeout(()=>{f.remove();URL.revokeObjectURL(u)},120000)}}
@@ -786,7 +840,7 @@ $('prGo').onclick=async()=>{
 const aesc=t=>xesc(t).replace(/"/g,'&quot;');
 const uuid=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=b[6]&15|64;b[8]=b[8]&63|128;const h=hex(b);return`${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`};
 const pn=i=>String(i+1).padStart(3,'0');
-async function pageImgs(list,mx,qq){const out=[];for(let i=0;i<list.length;i++){$('barMsg').textContent=`Preparing image ${i+1} of ${list.length}…`;const r=await proc(job(list[i],{max:mx,q:qq}));out.push({w:r.w,h:r.h,bytes:new Uint8Array(await r.blob.arrayBuffer())})}return out}
+async function pageImgs(list,mx,qq){const out=[];for(let i=0;i<list.length;i++){$('barMsg').textContent=`Preparing image ${i+1} of ${list.length}…`;const r=await proc(job(list[i],{max:mx,q:qq,wm:wmText()}));out.push({w:r.w,h:r.h,bytes:new Uint8Array(await r.blob.arrayBuffer())})}return out}
 function epub(fixed,title,list,imgs){
   const id='urn:uuid:'+uuid(),mod=new Date().toISOString().replace(/\.\d+Z$/,'Z'),files=[['mimetype','application/epub+zip']],man=[],spine=[],navs=[];
   files.push(['META-INF/container.xml','<?xml version="1.0" encoding="UTF-8"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>']);
@@ -882,14 +936,17 @@ const getAll=st=>new Promise(r=>{if(!db)return r([]);try{const q=db.transaction(
 function resetWork(){thumbs.forEach(u=>URL.revokeObjectURL(u));thumbs.clear();lastCap=null;idWait=null;retake=null;qrSeen=[];figCache.clear();$('retakeNote').classList.add('hide');$('q').value=''}
 function newScan(){resetWork();const b={id:Date.now(),title:'',author:'',created:Date.now()};books.unshift(b);curBook=b.id;pages=[];$('title').value='';$('author').value='';saveBooks();drawShelf();phase='armed';
   if(live)say('New scan started.','Previous books are in My books.');window.scrollTo({top:0,behavior:'smooth'})}
-async function openBook(id){resetWork();curBook=id;const b=bookRec();$('title').value=b?b.title||'':'';$('author').value=b?b.author||'':'';
+function openBook(id){let done;bookReady=new Promise(r=>done=r);return openBook0(id).finally(done)}
+async function openBook0(id){resetWork();curBook=id;const b=bookRec();$('title').value=b?b.title||'':'';$('author').value=b?b.author||'':'';
   pages=(await getAll('pages')).filter(p=>p.src&&p.corners&&(p.book||1)===id).sort((a,b)=>a.order-b.order);saveBooks();drawShelf();for(const p of pages)await retouch(p)}
 async function drawLib(){const all=await getAll('pages'),box=$('libList');box.innerHTML='';
   books.forEach(b=>{const n=all.filter(p=>(p.book||1)===b.id).length,row=document.createElement('div');row.style.cssText='display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:10px;padding:10px'+(b.id===curBook?';border-color:var(--cloth)':'');
     const info=document.createElement('div');const t=document.createElement('b');t.textContent=b.title||'Untitled book';const m=document.createElement('div');m.style.cssText='font-size:14px;color:var(--mute)';m.textContent=`${n} page${n===1?'':'s'} · ${new Date(b.created||Date.now()).toLocaleDateString()}`+(b.id===curBook?' · open now':'');info.append(t,m);
     const tl=document.createElement('div');tl.className='tools';const o=document.createElement('button');o.className='btn';o.textContent='Open';o.onclick=async()=>{$('libOv').classList.remove('on');await openBook(b.id)};
     const d=document.createElement('button');d.className='btn warn';d.textContent='Delete';d.onclick=async()=>{if(d.dataset.sure){await tx('pages',s=>all.filter(p=>(p.book||1)===b.id).forEach(p=>s.delete(p.id)));books=books.filter(x=>x.id!==b.id);if(b.id===curBook){if(books.length)await openBook(books[0].id);else newScan()}saveBooks();drawLib()}else{d.dataset.sure=1;d.textContent='Tap again to delete'}};
-    tl.append(o,d);row.append(info,tl);box.append(row)})}
+    const ad=document.createElement('label');ad.className='btn';ad.textContent='Add pages';const fi=document.createElement('input');fi.type='file';fi.accept='image/*,application/pdf,.pdf';fi.multiple=true;fi.className='hide';
+    fi.onchange=()=>{const fs=[...fi.files];$('libOv').classList.remove('on');if(b.id!==curBook)openBook(b.id);addFiles(fs).then(()=>toast(`Pages added to ${b.title||'this book'}.`))};ad.append(fi);
+    tl.append(o,ad,d);row.append(info,tl);box.append(row)})}
 $('newScan').onclick=newScan;$('libNew').onclick=()=>{$('libOv').classList.remove('on');newScan()};
 $('libB').onclick=()=>{drawLib();$('libOv').classList.add('on')};$('libClose').onclick=()=>$('libOv').classList.remove('on');
 /* ---------- PDF ---------- */
@@ -966,7 +1023,7 @@ async function buildPdf(){
   const list=pages.filter(p=>!p.pending),imgs=[];
   const text=opts.ocr!==false&&await readAll(list.filter(p=>!(p.ocr&&p.ocr.hand)),false);
   for(let i=0;i<list.length;i++){$('barMsg').textContent=`Preparing page ${i+1} of ${list.length}…`;const p=list[i];
-    const[mx,qq]=QUAL[opts.qual||'std'],r=await proc(job(p,{max:mx,q:qq}));imgs.push({w:r.w,h:r.h,bytes:new Uint8Array(await r.blob.arrayBuffer()),words:(text||p.ocr&&p.ocr.hand)&&p.ocr?p.ocr.words:null,paras:p.ocr&&p.ocr.hand?p.ocr.paras:null})}
+    const[mx,qq]=QUAL[opts.qual||'std'],r=await proc(job(p,{max:mx,q:qq,wm:wmText()}));imgs.push({w:r.w,h:r.h,bytes:new Uint8Array(await r.blob.arrayBuffer()),words:(text||p.ocr&&p.ocr.hand)&&p.ocr?p.ocr.words:null,paras:p.ocr&&p.ocr.hand?p.ocr.paras:null})}
   $('barMsg').textContent=$('pw').value?'Locking the PDF with your password…':'Building the PDF…';
   const blob=await pdf(imgs,$('pw').value||'');return{blob,text};
 }
@@ -998,7 +1055,7 @@ $('share').onclick=async()=>{
     sigs=((await get('meta','sigs'))||[]).filter(x=>x&&x.blob);
     pages=((await get('pages'))||[]).filter(p=>p.src&&p.corners&&(p.book||1)===curBook).sort((a,b)=>a.order-b.order);saveBooks();
   }
-  $('auto').checked=opts.auto;$('split').checked=opts.split;$('speed').value=String(opts.speed);$('filter').value=opts.filter;$('timer').value=String(opts.timer||0);$('psize').value=opts.size||'fit';$('style').value=opts.style||'book';$('qual').value=opts.qual||'std';$('ocrOn').checked=opts.ocr!==false;$('flat').checked=opts.flat!==false;$('fing').checked=opts.fingers!==false;$('guide').classList.toggle('split',opts.split);
+  $('auto').checked=opts.auto;$('split').checked=opts.split;$('speed').value=String(opts.speed);$('filter').value=opts.filter;$('timer').value=String(opts.timer||0);$('psize').value=opts.size||'fit';$('style').value=opts.style||'book';$('wmOn').checked=!!opts.wmOn;$('wmT').value=opts.wm||'';$('wmT').disabled=!opts.wmOn;$('qual').value=opts.qual||'std';$('ocrOn').checked=opts.ocr!==false;$('flat').checked=opts.flat!==false;$('fing').checked=opts.fingers!==false;$('guide').classList.toggle('split',opts.split);
   $('mode').value=opts.mode||'book';drawShelf();await startCam();setMode(opts.mode||'book');setTimeout(ocrIdle,4000);
   for(const p of pages)await retouch(p);
 })();
