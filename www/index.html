@@ -145,7 +145,7 @@ button{cursor:pointer}
       <label class="opt"><span>Remove fingers at the edges<small>Hold pages at the outer margins</small></span><input type="checkbox" class="sw" id="fing" checked></label>
       <label class="opt"><span>Searchable text (OCR)<small>Reads the words on each page for PDF search and Word</small></span><input type="checkbox" class="sw" id="ocrOn" checked></label>
       <label class="opt"><span>App lock<small id="lockS">Off. Ask for a PIN when the app opens</small></span><button class="btn" id="lockB" type="button">Set PIN</button></label>
-      <label class="opt"><span>Book language<small>The language printed in your book</small></span><select id="lang" class="btn" aria-label="Book language"><option value="eng">English</option><option value="mal+eng">Malayalam (and English)</option><option value="tam+eng">Tamil (and English)</option><option value="hin+eng">Hindi (and English)</option></select></label>
+      <label class="opt"><span>Book language<small>The language printed in your book</small></span><select id="lang" class="btn" aria-label="Book language"><option value="eng">English</option><option value="mal+eng">Malayalam (and English)</option><option value="tam+eng">Tamil (and English)</option><option value="hin+eng">Hindi (and English)</option><option value="img">Other language or pictures: keep pages as they look</option></select></label>
       <p style="margin:0;font-size:13px;color:#e2cfd2">Foot pedal or Bluetooth remote: Space, Enter, Page Down, arrow keys and Volume Up all take a picture.</p>
       <label class="btn dark" id="addLbl">Add photos or PDF from device<input id="fileIn2" type="file" accept="image/*,application/pdf,.pdf" multiple class="hide"></label>
     </div>
@@ -544,7 +544,7 @@ $('lockGo').onclick=async()=>{const v=$('lockIn').value.trim();
   if(lockMode==='off'){lockRec=null;saveMeta('lock',null);lockUi();toast('App lock is off.')}
   $('lockOv').classList.remove('on')};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else if(lockRec&&hiddenAt&&Date.now()-hiddenAt>60000)showLock('unlock','Enter your PIN.')});
-$('lang').onchange=e=>{opts.lang=e.target.value;optSave();toast(`Pages will be read as ${e.target.selectedOptions[0].textContent}.`)};
+$('lang').onchange=e=>{opts.lang=e.target.value;optSave();toast(opts.lang==='img'?'Pages will be kept exactly as they look, with no text reading.':`Pages will be read as ${e.target.selectedOptions[0].textContent}.`)};
 $('flat').onchange=e=>{opts.flat=e.target.checked;optSave()};
 $('fing').onchange=e=>{opts.fingers=e.target.checked;optSave()};
 $('filter').onchange=e=>{opts.filter=e.target.value;optSave()};
@@ -724,9 +724,11 @@ async function buildBook(list){
   const thinHere=()=>ch&&ch.src===srcI&&ch.items.filter(x=>x.t==='p').reduce((s,x)=>s+x.text.length,0)<900;
   for(let i=0;i<list.length;i++){const p=list[i];srcI=i;$('barMsg').textContent=`Laying out page ${i+1} of ${list.length}…`;
     const o=p.ocr||{paras:[]};const blocks=o.ln?linesToBlocks(o.ln,title):o.paras.map((t,k)=>({t,y0:k/99,y1:k/99,n:t.split(' ').length,head:t.split(' ').length<=10&&!/[.,;:]$/.test(t)&&(HEADRX.test(t)||(t===t.toUpperCase()&&/[A-Z]{3}/.test(t)))}));
-    const textless=!o.hand&&(((o.words||[]).length<12)||(o.conf!=null&&o.conf<45));
+    const lnK=(o.ln||[]).filter(l=>l.c!=null),nW=lnK.reduce((a,l)=>a+l.n,0),avgC=nW?lnK.reduce((a,l)=>a+l.c*l.n,0)/nW:null;
+    let figs=o.hand?[]:null,textless=!o.hand&&(curLang()==='img'||((o.words||[]).length<12)||(o.conf!=null&&o.conf<45)||(avgC!=null&&avgC<62)||(lnK.length&&lnK.filter(l=>l.c>=70&&l.n>=3&&(l.t.match(/\p{L}/gu)||[]).length>=6).reduce((a,l)=>a+l.n,0)<25));
+    if(!textless&&!o.hand){figs=await pageFigs(p);const pic=figs.reduce((a,f)=>a+Math.max(0,f.x1-f.x0)*Math.max(0,f.y1-f.y0),0);if(pic>.35)textless=true}
     if(textless){const r=await proc(job(p,{max:1800,q:.88}));if(!ch)begin(null,null);ch.items.push({t:'f',full:true,bytes:new Uint8Array(await r.blob.arrayBuffer()),w:r.w,h:r.h});book_imgPages++;continue}
-    let figs=o.hand?[]:await pageFigs(p);if(figs.length>2)figs=figs.slice().sort((a,b)=>b.w*b.h-a.w*a.h).slice(0,2);
+    figs=figs||[];if(figs.length>2)figs=figs.slice().sort((a,b)=>b.w*b.h-a.w*a.h).slice(0,2);
     const items=[...blocks.map(b=>({k:'b',y:b.y0,b})),...figs.map(f=>({k:'f',y:f.y0,f}))].sort((a,b)=>a.y-b.y);
     for(const it of items){
       if(it.k==='f'){if(skip)continue;if(!ch)begin(null,null);ch.items.push({t:'f',bytes:it.f.bytes,w:it.f.w,h:it.f.h});continue}
@@ -744,7 +746,7 @@ async function buildBook(list){
       if(last&&last.t==='p'&&!/[.!?:”’")\]]$/.test(last.text)&&/^[a-z]/.test(t)){last.text=/[-‐]$/.test(last.text)?last.text.replace(/[-‐]$/,'')+t:last.text+' '+t}
       else ch.items.push({t:'p',text:t})}}
   const out=chapters.filter(c=>c.items.length||c.title);out.forEach((c,i)=>{if(!c.title&&c.label){c.title=c.label;c.label=null}});
-  imgNote=book_imgPages?` ${book_imgPages} page${book_imgPages>1?'s':''} had no readable text and ${book_imgPages>1?'were':'was'} kept as a full picture.`:'';
+  imgNote=curLang()==='img'?'':book_imgPages?` ${book_imgPages} page${book_imgPages>1?'s':''} had no readable text and ${book_imgPages>1?'were':'was'} kept as a full picture.`:'';
   const bk={title,author,imgPages:book_imgPages,lang:{mal:'ml',tam:'ta',hin:'hi'}[curLang().split('+')[0]]||'en',chapters:out.length?out:[{label:null,title:null,items:[]}]};
   if(bookIndic(bk)){await loadIndicFonts();bk.fonts=await indicFontFiles()}
   return bk;
@@ -814,7 +816,7 @@ async function typesetPdf(book,password){
   const left=()=>page%2?mi:mo;
   let floats=[];const figSize=it=>{let w=it.full?tw:Math.min(tw,it.w*.5),h=w*it.h/it.w;const maxH=(H-mt-mb)*(it.full?.98:.6);if(h>maxH){h=maxH;w=h*it.w/it.h}return[w,h]};
   const placeFig=it=>{const[w,h]=figSize(it);doc.addImage(it.bytes,'JPEG',left()+(tw-w)/2,y-fs*.3,w,h);y+=h+lead*.9};
-  const newPage=(chap,opening)=>{doc.addPage();page++;info.push({page,chap,opening});y=mt+fs;if(!opening){const f=floats;floats=[];f.forEach(placeFig)}};
+  const newPage=(chap,opening)=>{doc.addPage();page++;info.push({page,chap,opening});y=mt+fs;if(!opening){const f=floats;floats=[];for(const it of f){const[,h]=figSize(it);if(floats.length||(y+h>H-mb&&y>mt+fs+1))floats.push(it);else{placeFig(it);if(it.full)y=H}}}};
   const wrap=(text,ind)=>{const ws=text.split(' ');const lines=[];let cur=[],avail=tw-ind;for(const w of ws){const t=[...cur,w].join(' ');if(doc.getTextWidth(t)>avail&&cur.length){lines.push(cur);cur=[w];avail=tw}else cur.push(w)}if(cur.length)lines.push(cur);return lines};
   const drawLine=(ws,x,w,last)=>{const line=ws.join(' ');if(last||ws.length<2){doc.text(line,x,y);return}const tot=ws.reduce((s,t)=>s+doc.getTextWidth(t),0),gap=(w-tot)/(ws.length-1);if(gap>fs*.9){doc.text(line,x,y);return}let cx=x;ws.forEach(t=>{doc.text(t,cx,y);cx+=doc.getTextWidth(t)+gap})};
   for(const c of book.chapters){
@@ -825,11 +827,12 @@ async function typesetPdf(book,password){
       doc.setDrawColor(150);doc.setLineWidth(.6);doc.line(W/2-24,y,W/2+24,y);y+=lead*2.2}
     let first=true;
     for(const it of c.items){
+      if(it.t==='f'&&it.full){if(y>mt+fs+1||floats.length){floats.push(it);newPage(c.title||book.title,false)}else{placeFig(it);y=H}continue}
       if(it.t==='f'){const[,h]=figSize(it);if(y+h+lead>H-mb||floats.length)floats.push(it);else placeFig(it);continue}
       if(it.t==='h'){doc.setFont('times','bold');doc.setFontSize(fs+1.5);const hl=doc.splitTextToSize(it.text,tw*.9);if(y+lead*(hl.length+2)>H-mb)newPage(c.title||book.title,false);else y+=lead*.5;hl.forEach(l=>{doc.text(l,W/2,y,{align:'center'});y+=lead*1.1});y+=lead*.4;first=true;continue}
       doc.setFont('times','normal');doc.setFontSize(fs);const ind=first?0:fs*1.5,ls=wrap(it.text,ind);
       ls.forEach((ws,i)=>{if(y>H-mb)newPage(c.title||book.title,false);drawLine(ws,left()+(i===0?ind:0),tw-(i===0?ind:0),i===ls.length-1);y+=lead});first=false}}
-  if(floats.length)newPage(book.title,false);
+  let guard=0;while(floats.length&&guard++<200)newPage(book.title,false);
   const total=doc.getNumberOfPages();
   for(let n=1;n<=total;n++){const f=info[n-1];if(!f||f.front)continue;doc.setPage(n);doc.setFont('times','normal');doc.setFontSize(fs-1);doc.setTextColor(60);
     doc.text(String(f.page),W/2,H-mb*.45,{align:'center'});
@@ -970,7 +973,8 @@ function getOcr(){
   ocrP.catch(()=>{ocrP=null});return ocrP;
 }
 function ocrPage(p){
-  if(hasOcr(p))return Promise.resolve(p.ocr);if(ocrJobs.has(p.id))return ocrJobs.get(p.id);
+  if(hasOcr(p))return Promise.resolve(p.ocr);
+  if(curLang()==='img'){const o={words:[],paras:[],ln:[],lang:'img'};p.ocr=o;savePage(p);return Promise.resolve(o)}if(ocrJobs.has(p.id))return ocrJobs.get(p.id);
   const v=p.v||0,lg=curLang(),j=(async()=>{const w=await getOcr(),r=await proc(job(p,{max:2200,q:.92,filter:p.filter==='photo'?'gray':p.filter})),{data}=await w.recognize(r.blob);
     const words=(data.words||[]).filter(x=>x.text.trim()&&x.confidence>5).map(x=>[x.text,x.bbox.x0/r.w,x.bbox.y0/r.h,x.bbox.x1/r.w,x.bbox.y1/r.h]);
     const paras=(data.paragraphs||[]).map(x=>x.text.replace(/-\n(?=[\p{L}\p{M}])/gu,'').replace(/\s+/g,' ').trim()).filter(Boolean);
