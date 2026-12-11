@@ -104,7 +104,7 @@ button{cursor:pointer}
 <header class="top">
   <div class="row">
     <h1>GG&amp;T Scanner</h1>
-    <span class="tools" style="flex:1;justify-content:flex-end"><input id="title" placeholder="Book title" aria-label="Book title" autocomplete="off"><input id="author" placeholder="Author (optional)" aria-label="Author" autocomplete="off" style="width:min(240px,100%)"></span>
+    <span class="tools" style="flex:1;justify-content:flex-end"><input id="title" placeholder="Book title" aria-label="Book title" autocomplete="off"><input id="author" placeholder="Author (optional)" aria-label="Author" autocomplete="off" style="width:min(240px,100%)"><button class="btn dark" id="libB">My books</button><button class="btn" id="newScan" style="background:var(--gilt);color:#2a0a11;border-color:var(--gilt);font-weight:600">+ New scan</button></span>
   </div>
 </header>
 
@@ -149,7 +149,7 @@ button{cursor:pointer}
 
 <section class="shelf">
   <div class="in">
-    <div class="shead"><h2>Pages</h2><p id="hint">Tap a page to crop, rotate or change cleanup.</p><button class="btn warn" id="newBook">New book</button></div>
+    <div class="shead"><h2>Pages</h2><p id="hint">Tap a page to crop, rotate or change cleanup.</p><button class="btn warn" id="newBook">Delete this book</button></div>
     <div class="tools" style="margin-bottom:14px;align-items:center"><input id="q" type="search" placeholder="Search the book's text" aria-label="Search the book's text" style="flex:1 1 220px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--card);color:var(--ink)"><span id="qMsg" style="color:var(--mute);font-size:15px"></span></div>
     <details style="margin-bottom:16px"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:500">Export options</summary>
       <div class="tools" style="align-items:center;padding:8px 0">
@@ -209,7 +209,8 @@ button{cursor:pointer}
   <div style="display:grid;gap:6px"><label><input type="radio" name="prL" value="book" checked> Typeset book</label><label><input type="radio" name="prL" value="scan"> Original scans</label></div>
   <p id="prNote" style="font-size:14px;color:var(--mute)"></p>
   <div class="tools"><button class="btn pri" id="prGo">Print</button><button class="btn" id="prNo">Cancel</button></div></div></div>
-<div class="ov" id="nbOv" role="dialog" aria-modal="true"><div class="dlg"><h2>Start a new book?</h2><p>This removes all captured pages from this device. Make the PDF first if you need it.</p><div class="tools"><button class="btn warn" id="nbYes">Remove pages</button><button class="btn" id="nbNo">Keep them</button></div></div></div>
+<div class="ov" id="libOv" role="dialog" aria-modal="true" aria-labelledby="libT"><div class="dlg" style="max-width:560px;margin-top:8vh"><h2 id="libT">My books</h2><p style="color:var(--mute)">Every scan is kept here until you delete it.</p><div id="libList" style="display:grid;gap:8px;max-height:60vh;overflow:auto"></div><div class="tools" style="margin-top:12px"><button class="btn pri" id="libNew">+ New scan</button><button class="btn" id="libClose">Close</button></div></div></div>
+<div class="ov" id="nbOv" role="dialog" aria-modal="true"><div class="dlg"><h2>Delete this book?</h2><p>This removes this book and all its pages from this device. It can't be undone. Make the PDF first if you need it.</p><div class="tools"><button class="btn warn" id="nbYes">Delete book</button><button class="btn" id="nbNo">Keep it</button></div></div></div>
 
 <div class="toast" id="toast" role="status"><span id="toastT"></span><button id="toastB" class="hide">Undo</button></div>
 
@@ -424,7 +425,7 @@ async function ingest(bmp){
   if(mode==='sig'){try{const c=document.createElement('canvas');c.width=bmp.width;c.height=bmp.height;c.getContext('2d').drawImage(bmp,0,0);const src=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));const r=await proc({op:'sig',src});addSig(r.blob);toast('Signature saved.')}catch(e){toast('No signature found. Use dark ink on white paper.')}return}
   const book=mode==='book',fl=book?opts.flat:false,fi=book?opts.fingers:false,fil=mode==='board'?'board':mode==='id'?'photo':opts.filter;
   const rt=retake&&pages.includes(retake)?retake:null;retake=null;$('retakeNote').classList.add('hide');
-  const halves=rt?[rt.half]:book&&opts.split?[0,1]:[-1],grp=rt&&rt.half>=0?rt.grp:++uid,made=halves.map(h=>({id:++uid,grp,half:h,rot:0,filter:fil,flat:fl,fingers:fi,pending:true}));
+  const halves=rt?[rt.half]:book&&opts.split?[0,1]:[-1],grp=rt&&rt.half>=0?rt.grp:++uid,made=halves.map(h=>({id:++uid,book:curBook,grp,half:h,rot:0,filter:fil,flat:fl,fingers:fi,pending:true}));
   if(rt){const i=pages.indexOf(rt);pages.splice(i,1,...made);delPage(rt.id)}else pages.push(...made);renum();drawShelf();
   try{
     const r=await proc({op:'ingest',bmp,halves,filter:fil,flat:fl,fingers:fi},[bmp]);
@@ -492,8 +493,8 @@ $('ocrOn').onchange=e=>{opts.ocr=e.target.checked;optSave()};
 $('flat').onchange=e=>{opts.flat=e.target.checked;optSave()};
 $('fing').onchange=e=>{opts.fingers=e.target.checked;optSave()};
 $('filter').onchange=e=>{opts.filter=e.target.value;optSave()};
-$('title').oninput=e=>saveMeta('title',e.target.value);
-$('author').oninput=e=>saveMeta('author',e.target.value);
+$('title').oninput=e=>{const b=bookRec();if(b){b.title=e.target.value;saveBooks()}};
+$('author').oninput=e=>{const b=bookRec();if(b){b.author=e.target.value;saveBooks()}};
 /* ---------- editor ---------- */
 const FILTERS=[['clean','Clean colour'],['gray','Clean grey'],['bw','Black and white'],['board','Whiteboard'],['photo','Original']];
 let ei=-1,srcUrl=null,rt=0;
@@ -531,8 +532,8 @@ const closeEd=()=>{$('edOv').classList.remove('on');ei=-1};
 $('edDone').onclick=closeEd;
 let undo=null;
 $('edDel').onclick=()=>{const p=cur(),i=ei;pages.splice(i,1);renum();delPage(p.id);saveAll();closeEd();drawShelf();
-  undo=()=>{pages.splice(Math.min(i,pages.length),0,p);renum();saveAll();drawShelf()};toast(`Page ${i+1} deleted.`,true)};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeEd();$('nbOv').classList.remove('on')}});
+  undo=()=>{pages.splice(Math.min(i,pages.length),0,p);renum();saveAll();drawShelf()};toast(`Page ${i+1} deleted.`,true);$('toastB').textContent='Undo'};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeEd();$('nbOv').classList.remove('on');$('libOv').classList.remove('on')}});
 /* ---------- toast ---------- */
 /* ---------- extra tools ---------- */
 $('q').oninput=()=>drawShelf();
@@ -571,7 +572,7 @@ async function idCompose(a,b){
     const W=1654,H=2339,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);
     const cw=Math.round(W*85.6/210*1.15);let y=Math.round(H*.1);
     for(const r of[ra,rb]){let im=await createImageBitmap(r.blob);let iw=im.width,ih=im.height,rot=ih>iw;const dw=cw,dh=Math.round(cw*(rot?iw/ih:ih/iw));x.save();x.translate(W/2,y+dh/2);if(rot)x.rotate(-Math.PI/2);x.drawImage(im,rot?-dh/2:-dw/2,rot?-dw/2:-dh/2,rot?dh:dw,rot?dw:dh);x.restore();y+=dh+Math.round(H*.08)}
-    const src=await new Promise(r=>c.toBlob(r,'image/jpeg',.9)),p={id:++uid,grp:++uid,half:-1,rot:0,filter:'photo',flat:false,fingers:false,kind:'id',corners:[[0,0],[1,0],[1,1],[0,1]],src};
+    const src=await new Promise(r=>c.toBlob(r,'image/jpeg',.9)),p={id:++uid,book:curBook,grp:++uid,half:-1,rot:0,filter:'photo',flat:false,fingers:false,kind:'id',corners:[[0,0],[1,0],[1,1],[0,1]],src};
     const i=pages.indexOf(a);pages.splice(i,1,p);pages=pages.filter(q=>q!==b);renum();delPage(a.id);delPage(b.id);savePage(p);await retouch(p);drawShelf();say('ID card page ready.','Front and back are on one page.')}
   catch(e){toast('Could not combine the card sides.')}
 }
@@ -621,7 +622,7 @@ $('handAll').onclick=async()=>{const list=pages.filter(p=>!p.pending);if(!list.l
 /* ---------- typeset book ---------- */
 const smart=t=>t.replace(/\.{2,}(?=[A-Za-z])/g,'. ').replace(/([a-z][.!?])([A-Z])/g,'$1 $2').replace(/(^|\s)[^\w\s“”‘’"'(—–-]{1,2}(?=\s|$)/g,'$1').replace(/ﬁ/g,'fi').replace(/ﬂ/g,'fl').replace(/ﬀ/g,'ff').replace(/[|_]{1,}/g,' ').replace(/\s+([,.;:!?])/g,'$1').replace(/--+/g,'—').replace(/(^|[\s(\[{—-])"/g,'$1“').replace(/"/g,'”').replace(/(^|[\s(\[{—-])'/g,'$1‘').replace(/'/g,'’').replace(/\s+/g,' ').trim();
 const HEADRX=/^(chapter|part|book|prologue|epilogue|introduction|preface|foreword|afterword|appendix|acknowledg|contents|epigraph)\b/i;
-const figCache=new Map();
+const figCache=new Map();let imgNote='';
 const q50=a=>{const s=a.slice().sort((x,y)=>x-y);return s[s.length>>1]||0},qp=(a,p)=>{const s=a.slice().sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(s.length*p))]||0};
 function linesToBlocks(ln0,title){
   const ln=ln0.filter(l=>!((l.y1<.075||l.y0>.925)&&l.n<=9)&&!(/^[\divxlc\s.\-–—]+$/i.test(l.t.trim())&&l.n<=3)).sort((a,b)=>a.y0-b.y0);if(!ln.length)return[];
@@ -639,11 +640,14 @@ function linesToBlocks(ln0,title){
 async function pageFigs(p){const key=p.id+':'+(p.v||0);if(figCache.has(key))return figCache.get(key);let f=[];try{const r=await proc({...job(p,{max:1600,nosig:true}),op:'figs',words:(p.ocr&&p.ocr.words)||[]});f=await Promise.all(r.figs.map(async x=>({...x,bytes:new Uint8Array(await x.blob.arrayBuffer())})))}catch(e){}figCache.set(key,f);return f}
 async function buildBook(list){
   await readAll(list.filter(p=>!(p.ocr&&p.ocr.hand)),true);
-  const title=($('title').value||'My book').trim(),author=($('author').value||'').trim(),chapters=[];let ch=null,skip=false,pendingLabel=null;
+  let book_imgPages=0;const title=($('title').value||'My book').trim(),author=($('author').value||'').trim(),chapters=[];let ch=null,skip=false,pendingLabel=null;
   const begin=(label,t)=>{ch={label,title:t,items:[]};chapters.push(ch)};
   for(let i=0;i<list.length;i++){const p=list[i];$('barMsg').textContent=`Laying out page ${i+1} of ${list.length}…`;
     const o=p.ocr||{paras:[]};const blocks=o.ln?linesToBlocks(o.ln,title):o.paras.map((t,k)=>({t,y0:k/99,y1:k/99,n:t.split(' ').length,head:t.split(' ').length<=10&&!/[.,;:]$/.test(t)&&(HEADRX.test(t)||(t===t.toUpperCase()&&/[A-Z]{3}/.test(t)))}));
-    const figs=o.hand?[]:await pageFigs(p),items=[...blocks.map(b=>({k:'b',y:b.y0,b})),...figs.map(f=>({k:'f',y:f.y0,f}))].sort((a,b)=>a.y-b.y);
+    const textless=!o.hand&&(((o.words||[]).length<12)||(o.conf!=null&&o.conf<45));
+    if(textless){const r=await proc(job(p,{max:1800,q:.88}));if(!ch)begin(null,null);ch.items.push({t:'f',full:true,bytes:new Uint8Array(await r.blob.arrayBuffer()),w:r.w,h:r.h});book_imgPages++;continue}
+    let figs=o.hand?[]:await pageFigs(p);if(figs.length>2)figs=figs.slice().sort((a,b)=>b.w*b.h-a.w*a.h).slice(0,2);
+    const items=[...blocks.map(b=>({k:'b',y:b.y0,b})),...figs.map(f=>({k:'f',y:f.y0,f}))].sort((a,b)=>a.y-b.y);
     for(const it of items){
       if(it.k==='f'){if(skip)continue;if(!ch)begin(null,null);ch.items.push({t:'f',bytes:it.f.bytes,w:it.f.w,h:it.f.h});continue}
       const b=it.b,isHead=!!b.head,t=isHead?smart(b.t).replace(/^[^\w“‘"']+|[^\w”’"'?!)]+$/g,''):smart(b.t);if(!t)continue;
@@ -658,7 +662,8 @@ async function buildBook(list){
       if(last&&last.t==='p'&&!/[.!?:”’")\]]$/.test(last.text)&&/^[a-z]/.test(t)){last.text=/[-‐]$/.test(last.text)?last.text.replace(/[-‐]$/,'')+t:last.text+' '+t}
       else ch.items.push({t:'p',text:t})}}
   const out=chapters.filter(c=>c.items.length||c.title);out.forEach((c,i)=>{if(!c.title&&c.label){c.title=c.label;c.label=null}});
-  return{title,author,chapters:out.length?out:[{label:null,title:null,items:[]}]};
+  imgNote=book_imgPages?` ${book_imgPages} page${book_imgPages>1?'s':''} had no readable text and ${book_imgPages>1?'were':'was'} kept as a full picture.`:'';
+  return{title,author,imgPages:book_imgPages,chapters:out.length?out:[{label:null,title:null,items:[]}]};
 }
 async function makeCover(title,author,w=1600,h=2400){
   const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'#6b1f2e');g.addColorStop(1,'#3a0f18');x.fillStyle=g;x.fillRect(0,0,w,h);
@@ -686,7 +691,7 @@ async function typesetPdf(book,password){
   for(let i=0;i<nT;i++){doc.addPage();info.push({front:1})}
   let page=0;const starts=[];
   const left=()=>page%2?mi:mo;
-  let floats=[];const figSize=it=>{let w=Math.min(tw,it.w*.5),h=w*it.h/it.w;const maxH=(H-mt-mb)*.6;if(h>maxH){h=maxH;w=h*it.w/it.h}return[w,h]};
+  let floats=[];const figSize=it=>{let w=it.full?tw:Math.min(tw,it.w*.5),h=w*it.h/it.w;const maxH=(H-mt-mb)*(it.full?.98:.6);if(h>maxH){h=maxH;w=h*it.w/it.h}return[w,h]};
   const placeFig=it=>{const[w,h]=figSize(it);doc.addImage(it.bytes,'JPEG',left()+(tw-w)/2,y-fs*.3,w,h);y+=h+lead*.9};
   const newPage=(chap,opening)=>{doc.addPage();page++;info.push({page,chap,opening});y=mt+fs;if(!opening){const f=floats;floats=[];f.forEach(placeFig)}};
   const wrap=(text,ind)=>{const ws=text.split(' ');const lines=[];let cur=[],avail=tw-ind;for(const w of ws){const t=[...cur,w].join(' ');if(doc.getTextWidth(t)>avail&&cur.length){lines.push(cur);cur=[w];avail=tw}else cur.push(w)}if(cur.length)lines.push(cur);return lines};
@@ -736,7 +741,7 @@ function docxBook(book,cover){
   let body=img(cover.bytes,432,648)+brk+P(book.title,'Title')+(book.author?P(book.author,'Subtitle'):'');
   const named=book.chapters.filter(c=>c.title);if(named.length>1){body+=brk+P('Contents','TOCHeading');named.forEach(c=>body+=P(c.title,'TOC1'))}
   book.chapters.forEach((c,i)=>{if(c.title){if(c.label)body+=P(c.label,'ChapterLabel');body+=P(c.title,'Heading1',c.label?'':'<w:pageBreakBefore/>')}else body+=brk;let first=true;
-    for(const it of c.items){if(it.t==='f'){const w=Math.min(400,it.w*.5);body+=img(it.bytes,w,w*it.h/it.w);first=true}else{body+=P(it.text,first?'FirstParagraph':null);first=false}}});
+    for(const it of c.items){if(it.t==='f'){let w=it.full?420:Math.min(400,it.w*.5),h=w*it.h/it.w;if(h>620){h=620;w=h*it.w/it.h}body+=img(it.bytes,w,h);first=true}else{body+=P(it.text,first?'FirstParagraph':null);first=false}}});
   const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia" w:cs="Times New Roman"/><w:sz w:val="23"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="324" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:ind w:firstLine="360"/><w:jc w:val="both"/></w:pPr></w:style>
 <w:style w:type="paragraph" w:styleId="FirstParagraph"><w:name w:val="First Paragraph"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:firstLine="0"/></w:pPr></w:style>
@@ -835,7 +840,7 @@ function ocrPage(p){
     const words=(data.words||[]).filter(x=>x.text.trim()&&x.confidence>5).map(x=>[x.text,x.bbox.x0/r.w,x.bbox.y0/r.h,x.bbox.x1/r.w,x.bbox.y1/r.h]);
     const paras=(data.paragraphs||[]).map(x=>x.text.replace(/-\n(?=\w)/g,'').replace(/\s+/g,' ').trim()).filter(Boolean);
     const ln=(data.lines||[]).map(x=>{const ws=x.words||[],hs=ws.map(w=>(w.bbox.y1-w.bbox.y0)/r.h).sort((a,b)=>a-b);return{t:ws.filter(w=>w.confidence>15).map(w=>w.text).join(' ').trim(),x0:x.bbox.x0/r.w,x1:x.bbox.x1/r.w,y0:x.bbox.y0/r.h,y1:x.bbox.y1/r.h,h:hs[hs.length>>1]||0,n:ws.length}}).filter(l=>l.t);
-    const o={words,paras,ln};if((p.v||0)===v&&pages.includes(p)){p.ocr=o;savePage(p);if($('q').value)drawShelf()}return o})();
+    const o={words,paras,ln,conf:data.confidence};if((p.v||0)===v&&pages.includes(p)){p.ocr=o;savePage(p);if($('q').value)drawShelf()}return o})();
   ocrJobs.set(p.id,j);j.finally(()=>ocrJobs.delete(p.id)).catch(()=>{});return j;
 }
 /* read pages in the background while the camera is idle, so exports are quick */
@@ -862,12 +867,31 @@ function docx(title,texts){
     ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'],
     ['word/document.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`]]);
 }
-let tt=0;function toast(t,u){$('toastT').textContent=t;$('toastB').classList.toggle('hide',!u);if(!u)undo=null;$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>{$('toast').classList.remove('on');undo=null},u?6000:3500)}
+let tt=0;function toast(t,u){$('toastT').textContent=t;$('toastB').classList.toggle('hide',!u);if(!u)undo=null;$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>{$("toast").classList.remove("on");undo=null},u?6000:Math.max(3500,t.length*70))}
 $('toastB').onclick=()=>{undo&&undo();undo=null;$('toast').classList.remove('on')};
+function toastAct(t){toast(t,true);$('toastB').textContent='Start a new scan';undo=()=>newScan();clearTimeout(tt);tt=setTimeout(()=>{$('toast').classList.remove('on');undo=null;$('toastB').textContent='Undo'},9000)}
 /* ---------- new book ---------- */
 $('newBook').onclick=()=>$('nbOv').classList.add('on');
 $('nbNo').onclick=()=>$('nbOv').classList.remove('on');
-$('nbYes').onclick=()=>{pages=[];thumbs.forEach(u=>URL.revokeObjectURL(u));thumbs.clear();tx('pages',s=>s.clear());$('title').value='';saveMeta('title','');lastCap=null;$('nbOv').classList.remove('on');drawShelf()};
+$('nbYes').onclick=async()=>{const gone=curBook;await tx('pages',s=>pages.forEach(p=>s.delete(p.id)));books=books.filter(b=>b.id!==gone);$('nbOv').classList.remove('on');if(books.length)await openBook(books[0].id);else newScan();saveBooks();toast('Book deleted.')};
+/* ---------- books library ---------- */
+let books=[],curBook=1;
+const bookRec=()=>books.find(b=>b.id===curBook);
+const saveBooks=()=>{saveMeta('books',books);saveMeta('curBook',curBook)};
+const getAll=st=>new Promise(r=>{if(!db)return r([]);try{const q=db.transaction(st).objectStore(st).getAll();q.onsuccess=()=>r(q.result||[]);q.onerror=()=>r([])}catch(e){r([])}});
+function resetWork(){thumbs.forEach(u=>URL.revokeObjectURL(u));thumbs.clear();lastCap=null;idWait=null;retake=null;qrSeen=[];figCache.clear();$('retakeNote').classList.add('hide');$('q').value=''}
+function newScan(){resetWork();const b={id:Date.now(),title:'',author:'',created:Date.now()};books.unshift(b);curBook=b.id;pages=[];$('title').value='';$('author').value='';saveBooks();drawShelf();phase='armed';
+  if(live)say('New scan started.','Previous books are in My books.');window.scrollTo({top:0,behavior:'smooth'})}
+async function openBook(id){resetWork();curBook=id;const b=bookRec();$('title').value=b?b.title||'':'';$('author').value=b?b.author||'':'';
+  pages=(await getAll('pages')).filter(p=>p.src&&p.corners&&(p.book||1)===id).sort((a,b)=>a.order-b.order);saveBooks();drawShelf();for(const p of pages)await retouch(p)}
+async function drawLib(){const all=await getAll('pages'),box=$('libList');box.innerHTML='';
+  books.forEach(b=>{const n=all.filter(p=>(p.book||1)===b.id).length,row=document.createElement('div');row.style.cssText='display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:10px;padding:10px'+(b.id===curBook?';border-color:var(--cloth)':'');
+    const info=document.createElement('div');const t=document.createElement('b');t.textContent=b.title||'Untitled book';const m=document.createElement('div');m.style.cssText='font-size:14px;color:var(--mute)';m.textContent=`${n} page${n===1?'':'s'} · ${new Date(b.created||Date.now()).toLocaleDateString()}`+(b.id===curBook?' · open now':'');info.append(t,m);
+    const tl=document.createElement('div');tl.className='tools';const o=document.createElement('button');o.className='btn';o.textContent='Open';o.onclick=async()=>{$('libOv').classList.remove('on');await openBook(b.id)};
+    const d=document.createElement('button');d.className='btn warn';d.textContent='Delete';d.onclick=async()=>{if(d.dataset.sure){await tx('pages',s=>all.filter(p=>(p.book||1)===b.id).forEach(p=>s.delete(p.id)));books=books.filter(x=>x.id!==b.id);if(b.id===curBook){if(books.length)await openBook(books[0].id);else newScan()}saveBooks();drawLib()}else{d.dataset.sure=1;d.textContent='Tap again to delete'}};
+    tl.append(o,d);row.append(info,tl);box.append(row)})}
+$('newScan').onclick=newScan;$('libNew').onclick=()=>{$('libOv').classList.remove('on');newScan()};
+$('libB').onclick=()=>{drawLib();$('libOv').classList.add('on')};$('libClose').onclick=()=>$('libOv').classList.remove('on');
 /* ---------- PDF ---------- */
 let dl=null,exporting=false;
 try{if(typeof claude!=='undefined'&&claude.use)claude.use('downloads').then(d=>{dl=d}).catch(()=>{})}catch(e){}
@@ -921,9 +945,10 @@ const bookName=()=>($('title').value||'My book').replace(/[\\/:*?"<>|]+/g,' ').t
 async function deliver(name,blob){if(typeof blob==='string')blob=new Blob([blob],{type:'text/plain'});
   const Cap=window.Capacitor;if(Cap&&Cap.isNativePlatform&&Cap.isNativePlatform()){const{Filesystem,Share}=Cap.Plugins;const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob)});
     const safe=name.replace(/[^\w .()&-]+/g,'_');await Filesystem.writeFile({path:safe,data:b64,directory:'DOCUMENTS',recursive:true}).catch(()=>{});const c=await Filesystem.writeFile({path:safe,data:b64,directory:'CACHE'});
-    toast('Saved to Documents. Choose where to send it.');try{await Share.share({title:safe,files:[c.uri],dialogTitle:'Save, send or print'})}catch(e){}return}
-  if(dl){await dl.save({filename:name,data:blob});toast('Saved.')}
-  else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);toast('Ready in your downloads.')}
+    toastAct('Saved to Documents.'+imgNote);imgNote='';try{await Share.share({title:safe,files:[c.uri],dialogTitle:'Save, send or print'})}catch(e){}return}
+  const note=imgNote;imgNote='';
+  if(dl){await dl.save({filename:name,data:blob});toastAct('Saved.'+note)}
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);toastAct('Ready in your downloads.'+note)}
 }
 async function readAll(list,need){
   let ok=true;
@@ -966,9 +991,12 @@ $('share').onclick=async()=>{
   if(db){
     const get=(st,k)=>new Promise(r=>{try{const q=k===undefined?db.transaction(st).objectStore(st).getAll():db.transaction(st).objectStore(st).get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
     const o=await get('meta','opts');if(o)Object.assign(opts,o);
-    $('title').value=(await get('meta','title'))||'';$('author').value=(await get('meta','author'))||'';
+    books=(await get('meta','books'))||[];curBook=(await get('meta','curBook'))||0;
+    if(!books.length){books=[{id:1,title:(await get('meta','title'))||'',author:(await get('meta','author'))||'',created:Date.now()}];curBook=1}
+    if(!books.some(b=>b.id===curBook))curBook=books[0].id;
+    $('title').value=bookRec().title||'';$('author').value=bookRec().author||'';
     sigs=((await get('meta','sigs'))||[]).filter(x=>x&&x.blob);
-    pages=((await get('pages'))||[]).filter(p=>p.src&&p.corners).sort((a,b)=>a.order-b.order);
+    pages=((await get('pages'))||[]).filter(p=>p.src&&p.corners&&(p.book||1)===curBook).sort((a,b)=>a.order-b.order);saveBooks();
   }
   $('auto').checked=opts.auto;$('split').checked=opts.split;$('speed').value=String(opts.speed);$('filter').value=opts.filter;$('timer').value=String(opts.timer||0);$('psize').value=opts.size||'fit';$('style').value=opts.style||'book';$('qual').value=opts.qual||'std';$('ocrOn').checked=opts.ocr!==false;$('flat').checked=opts.flat!==false;$('fing').checked=opts.fingers!==false;$('guide').classList.toggle('split',opts.split);
   $('mode').value=opts.mode||'book';drawShelf();await startCam();setMode(opts.mode||'book');setTimeout(ocrIdle,4000);
