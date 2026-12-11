@@ -69,6 +69,9 @@ button{cursor:pointer}
 .pg img{width:100%;height:100%;object-fit:contain;display:block}
 .pg .spin{width:26px;height:26px;border:3px solid var(--line);border-top-color:var(--cloth);border-radius:50%;animation:sp .8s linear infinite}
 @keyframes sp{to{transform:rotate(1turn)}}
+.pg .ck{position:absolute;top:12px;left:12px;width:30px;height:30px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.35);box-shadow:0 1px 3px rgba(0,0,0,.4);display:none;place-items:center;color:#fff;font-weight:700;pointer-events:none}
+.sel .pg .ck{display:grid}.pg.on{outline:3px solid var(--cloth);outline-offset:-1px}.pg.on .ck{background:var(--cloth);border-color:var(--cloth)}
+#selBar{position:sticky;top:0;z-index:5;display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:12px}
 .pg .ft{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:14px}
 .pg .ft button{width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink)}
 .empty{border:2px dashed var(--line);border-radius:12px;padding:32px;text-align:center;color:var(--mute)}
@@ -149,7 +152,8 @@ button{cursor:pointer}
 
 <section class="shelf">
   <div class="in">
-    <div class="shead"><h2>Pages</h2><p id="hint">Tap a page to crop, rotate or change cleanup.</p><button class="btn warn" id="newBook">Delete this book</button></div>
+    <div class="shead"><h2>Pages</h2><p id="hint">Tap a page to crop, rotate or change cleanup.</p><span class="tools"><button class="btn" id="selB">Select pages</button><button class="btn warn" id="newBook">Delete this book</button></span></div>
+    <div id="selBar" class="hide" role="toolbar" aria-label="Selected pages"><b id="selN" style="margin-right:auto">0 selected</b><button class="btn" id="selAll">Select all</button><button class="btn" id="selNone">Clear</button><button class="btn warn" id="selDel" disabled>Delete selected</button><button class="btn pri" id="selDone">Done</button></div>
     <div class="tools" style="margin-bottom:14px;align-items:center"><input id="q" type="search" placeholder="Search the book's text" aria-label="Search the book's text" style="flex:1 1 220px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--card);color:var(--ink)"><span id="qMsg" style="color:var(--mute);font-size:15px"></span></div>
     <details style="margin-bottom:16px"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:500">Export options</summary>
       <div class="tools" style="align-items:center;padding:8px 0">
@@ -413,18 +417,21 @@ const job=(p,x)=>{const j={op:'render',src:p.src,corners:p.corners,half:p.half,r
 function renum(){pages.forEach((p,i)=>p.order=i)}
 /* ---------- shelf ---------- */
 const grid=$('grid');
+let selMode=false;const picked=new Set();
+function selUi(){[...picked].forEach(id=>{if(!pages.some(p=>p.id===id))picked.delete(id)});const n=picked.size;$('selN').textContent=`${n} selected`;$('selDel').disabled=!n;$('selDel').textContent=n?`Delete ${n} page${n>1?'s':''}`:'Delete selected';$('selAll').textContent=n&&n===pages.length?'Unselect all':'Select all';$('selBar').classList.toggle('hide',!selMode);$('selB').classList.toggle('hide',selMode||!pages.length);$('hint').textContent=selMode?'Tap pages to select them.':'Tap a page to crop, rotate or change cleanup.'}
 function drawShelf(){
   const qq=($('q').value||'').trim().toLowerCase(),hitP=p=>!qq||(p.ocr&&p.ocr.paras.join(' ').toLowerCase().includes(qq));
-  grid.innerHTML=pages.map((p,i)=>`<div class="pg${hitP(p)?'':' hide'}" data-id="${p.id}"><button class="im" data-act="open" aria-label="Edit page ${i+1}">${thumbs.has(p.id)?`<img alt="" src="${thumbs.get(p.id)}">`:'<span class="spin"></span>'}</button><div class="ft"><button data-act="up" aria-label="Move page ${i+1} earlier" ${i?'':'disabled'}>‹</button><span>${i+1}</span><button data-act="down" aria-label="Move page ${i+1} later" ${i<pages.length-1?'':'disabled'}>›</button></div></div>`).join('');
+  grid.classList.toggle('sel',selMode);grid.innerHTML=pages.map((p,i)=>`<div class="pg${hitP(p)?'':' hide'}${picked.has(p.id)?' on':''}" data-id="${p.id}"><span class="ck" aria-hidden="true">${picked.has(p.id)?'✓':''}</span><button class="im" data-act="open" aria-pressed="${selMode?picked.has(p.id):''}" aria-label="${selMode?'Select':'Edit'} page ${i+1}">${thumbs.has(p.id)?`<img alt="" src="${thumbs.get(p.id)}">`:'<span class="spin"></span>'}</button><div class="ft"><button data-act="up" aria-label="Move page ${i+1} earlier" ${i?'':'disabled'}>‹</button><span>${i+1}</span><button data-act="down" aria-label="Move page ${i+1} later" ${i<pages.length-1?'':'disabled'}>›</button></div></div>`).join('');
   const done=pages.filter(p=>!p.pending).length,busy=pages.length-done;
   $('empty').classList.toggle('hide',pages.length>0);
   $('barMsg').textContent=`${pages.length} page${pages.length===1?'':'s'}`+(busy?` · ${busy} processing`:'');
   if(qq){const n=pages.filter(hitP).length,un=pages.filter(p=>!p.pending&&!p.ocr).length;$('qMsg').textContent=`Found on ${n} page${n===1?'':'s'}`+(un?` · ${un} still being read`:'')}else $('qMsg').textContent='';
-  $('pdf').disabled=!done||exporting;$('docx').disabled=!done||exporting;$('printB').disabled=!done||exporting;
+  selUi();$('pdf').disabled=!done||exporting;$('docx').disabled=!done||exporting;$('printB').disabled=!done||exporting;
 }
 function setThumb(id,blob){const old=thumbs.get(id);if(old)URL.revokeObjectURL(old);thumbs.set(id,URL.createObjectURL(blob))}
 function move(i,d){const j=i+d;if(j<0||j>=pages.length)return;[pages[i],pages[j]]=[pages[j],pages[i]];renum();saveAll();drawShelf()}
 grid.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const id=+b.closest('.pg').dataset.id,i=pages.findIndex(p=>p.id===id);if(i<0)return;
+  if(selMode&&b.dataset.act==='open'){picked.has(id)?picked.delete(id):picked.add(id);drawShelf();return}
   if(b.dataset.act==='up')move(i,-1);else if(b.dataset.act==='down')move(i,1);else if(!pages[i].pending)openEd(i)});
 /* ---------- capture pipeline ---------- */
 async function ingest(bmp){
@@ -926,6 +933,12 @@ $('toastB').onclick=()=>{undo&&undo();undo=null;$('toast').classList.remove('on'
 function toastAct(t){toast(t,true);$('toastB').textContent='Start a new scan';undo=()=>newScan();clearTimeout(tt);tt=setTimeout(()=>{$('toast').classList.remove('on');undo=null;$('toastB').textContent='Undo'},9000)}
 /* ---------- new book ---------- */
 $('newBook').onclick=()=>$('nbOv').classList.add('on');
+$('selB').onclick=()=>{selMode=true;picked.clear();drawShelf()};
+$('selDone').onclick=()=>{selMode=false;picked.clear();drawShelf()};
+$('selNone').onclick=()=>{picked.clear();drawShelf()};
+$('selAll').onclick=()=>{if(picked.size&&picked.size===pages.length)picked.clear();else pages.forEach(p=>picked.add(p.id));drawShelf()};
+$('selDel').onclick=()=>{const gone=pages.map((p,i)=>[p,i]).filter(([p])=>picked.has(p.id));if(!gone.length)return;pages=pages.filter(p=>!picked.has(p.id));renum();gone.forEach(([p])=>delPage(p.id));saveAll();picked.clear();selMode=false;drawShelf();
+  undo=()=>{gone.forEach(([p,i])=>pages.splice(Math.min(i,pages.length),0,p));renum();saveAll();drawShelf()};toast(`${gone.length} page${gone.length>1?'s':''} deleted.`,true);$('toastB').textContent='Undo'};
 $('nbNo').onclick=()=>$('nbOv').classList.remove('on');
 $('nbYes').onclick=async()=>{const gone=curBook;await tx('pages',s=>pages.forEach(p=>s.delete(p.id)));books=books.filter(b=>b.id!==gone);$('nbOv').classList.remove('on');if(books.length)await openBook(books[0].id);else newScan();saveBooks();toast('Book deleted.')};
 /* ---------- books library ---------- */
@@ -933,7 +946,7 @@ let books=[],curBook=1;
 const bookRec=()=>books.find(b=>b.id===curBook);
 const saveBooks=()=>{saveMeta('books',books);saveMeta('curBook',curBook)};
 const getAll=st=>new Promise(r=>{if(!db)return r([]);try{const q=db.transaction(st).objectStore(st).getAll();q.onsuccess=()=>r(q.result||[]);q.onerror=()=>r([])}catch(e){r([])}});
-function resetWork(){thumbs.forEach(u=>URL.revokeObjectURL(u));thumbs.clear();lastCap=null;idWait=null;retake=null;qrSeen=[];figCache.clear();$('retakeNote').classList.add('hide');$('q').value=''}
+function resetWork(){selMode=false;picked.clear();thumbs.forEach(u=>URL.revokeObjectURL(u));thumbs.clear();lastCap=null;idWait=null;retake=null;qrSeen=[];figCache.clear();$('retakeNote').classList.add('hide');$('q').value=''}
 function newScan(){resetWork();const b={id:Date.now(),title:'',author:'',created:Date.now()};books.unshift(b);curBook=b.id;pages=[];$('title').value='';$('author').value='';saveBooks();drawShelf();phase='armed';
   if(live)say('New scan started.','Previous books are in My books.');window.scrollTo({top:0,behavior:'smooth'})}
 function openBook(id){let done;bookReady=new Promise(r=>done=r);return openBook0(id).finally(done)}
