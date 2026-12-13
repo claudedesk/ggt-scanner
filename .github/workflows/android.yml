@@ -2,6 +2,10 @@ name: Build Android APK and Windows installer
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'ggt-scan/**'
+      - '.github/workflows/ggt-scan.yml'
+      - '.github/workflows/android.yml'
   workflow_dispatch:
 permissions:
   contents: write

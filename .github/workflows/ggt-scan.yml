@@ -1,0 +1,60 @@
+name: Build GGT Scan (Android APK and Windows installer)
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ggt-scan/**'
+      - '.github/workflows/ggt-scan.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ggt-scan
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install
+      - run: npx cap sync android
+      - name: Build APK
+        working-directory: ggt-scan/android
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk GGT-Scan-1.0.${{ github.run_number }}.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: scan-v1.0.${{ github.run_number }}
+          name: GGT Scan 1.0.${{ github.run_number }}
+          files: ggt-scan/GGT-Scan-*.apk
+  windows:
+    needs: android
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ggt-scan
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install NSIS
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Assemble the Windows app
+        run: |
+          curl -sSL -o electron.zip https://github.com/electron/electron/releases/download/v33.2.1/electron-v33.2.1-win32-x64.zip
+          mkdir win && unzip -q electron.zip -d win && rm -f win/resources/default_app.asar
+          mv win/electron.exe "win/GGT Scan.exe"
+          mkdir -p win/resources/app && cp desktop/main.js desktop/preload.js desktop/package.json win/resources/app/
+          cp -r www win/resources/app/www && cp desktop/ggtscan.ico win/
+      - name: Build the installer
+        run: cp desktop/ggtscan.nsi . && makensis -V2 -DVERSION=1.0.${{ github.run_number }} ggtscan.nsi
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: scan-v1.0.${{ github.run_number }}
+          name: GGT Scan 1.0.${{ github.run_number }}
+          files: ggt-scan/GGT-Scan-Setup-*.exe

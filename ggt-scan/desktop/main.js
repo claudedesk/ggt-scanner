@@ -1,0 +1,23 @@
+const {app,BrowserWindow,protocol,net,session,shell,ipcMain}=require('electron');
+const path=require('path'),fs=require('fs'),os=require('os'),{pathToFileURL}=require('url');
+protocol.registerSchemesAsPrivileged([{scheme:'app',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true,stream:true}}]);
+const root=path.join(__dirname,'www');
+const store=()=>path.join(app.getPath('documents'),'GGT Scan');
+app.setAppUserModelId('com.ggt.scan');
+app.whenReady().then(()=>{
+  protocol.handle('app',req=>{let p=decodeURIComponent(new URL(req.url).pathname);if(p==='/'||!p)p='/index.html';const f=path.normalize(path.join(root,p));if(!f.startsWith(root))return new Response('no',{status:403});return net.fetch(pathToFileURL(f).toString())});
+  const ok=['media','clipboard-sanitized-write','fullscreen','wakeLock'];
+  session.defaultSession.setPermissionRequestHandler((wc,perm,cb)=>cb(ok.includes(perm)));
+  session.defaultSession.setPermissionCheckHandler((wc,perm)=>ok.includes(perm));
+  ipcMain.handle('root',()=>store());
+  ipcMain.handle('save-file',async(e,rel,bytes)=>{const base=store(),f=path.normalize(path.join(base,String(rel)));if(!f.startsWith(base))throw new Error('bad path');fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,Buffer.from(bytes));return f});
+  ipcMain.handle('open-folder',async(e,p)=>{const base=store();fs.mkdirSync(base,{recursive:true});if(p&&fs.existsSync(p)&&path.normalize(p).startsWith(base))shell.showItemInFolder(p);else shell.openPath(base);return true});
+  ipcMain.handle('print-pdf',async(e,bytes)=>{const f=path.join(os.tmpdir(),`ggtscan-print-${Date.now()}.pdf`);fs.writeFileSync(f,Buffer.from(bytes));
+    const w=new BrowserWindow({width:900,height:1000,title:'Print – GGT Scan',webPreferences:{plugins:true}});w.setMenuBarVisibility(false);await w.loadURL(pathToFileURL(f).toString());return true});
+  const win=new BrowserWindow({width:1366,height:900,title:'GGT Scan',backgroundColor:'#141210',icon:path.join(__dirname,'..','..','ggtscan.ico'),webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true}});
+  win.setMenuBarVisibility(false);
+  win.webContents.setWindowOpenHandler(({url})=>{if(/^https:\/\//i.test(url))shell.openExternal(url);return{action:'deny'}});
+  win.webContents.on('will-navigate',(e,url)=>{if(!url.startsWith('app://')){e.preventDefault();if(/^https:\/\//i.test(url))shell.openExternal(url)}});
+  win.loadURL('app://scan/index.html');
+});
+app.on('window-all-closed',()=>app.quit());
